@@ -6,13 +6,17 @@
 //! that constant honest: it extracts a synthetic demo (generated here; its
 //! "voice" is pseudo-random Opus payloads, not recorded audio) and digests every
 //! WAV byte plus the transmission timeline speech recognition and alignment read.
+//! Decoded samples depend on the libopus version and processor, so that digest is
+//! compared only on the reference decoder, which CI uses. Every machine compares
+//! `STRUCTURE`, the same summary without audio hashes and mix gain.
 //!
 //! `CHAIN` records each revision with the digest its output had. The first entry
 //! is the 0.3.0 binary's sha256.
 //! Every later revision is derived from its predecessor and its digest, so the
 //! digest cannot change unless the revision (and with it the product key)
 //! changes too. When output changes on purpose, append an entry with the new
-//! digest and the revision this test prints, and set `WAV_OUTPUT_REVISION` to it.
+//! digest and the revision this test prints on the reference decoder, and set
+//! `WAV_OUTPUT_REVISION` to it. Update `STRUCTURE` too if it changed.
 #![cfg(feature = "wav")]
 use bitbuffer::{BitWrite, BitWriteStream, LittleEndian};
 use serde_json::{Value, json};
@@ -181,9 +185,9 @@ fn synthetic_demo() -> Vec<u8> {
         (12, "synthetic two", 202),
         (13, "synthetic three", 303),
     ]);
-    // (TOC, payload length): short SILK-only NB, MB and WB 20 ms frames. SILK
-    // decodes in fixed point, so the PCM does not depend on the platform's float
-    // code; longer payloads would add a CELT redundancy frame, which does.
+    // (TOC, payload length): short SILK-only NB, MB and WB 20 ms frames. Longer
+    // payloads would add a CELT redundancy frame. The PCM can still differ between
+    // libopus builds: x86-64 and ARM builds of 1.6.1 disagree on one line.
     let kinds = [(0x08u8, 4usize), (0x28, 5), (0x48, 6)];
     let frames = |seed: u32, first_seq: u16, count: u16| -> Vec<(u16, Vec<u8>)> {
         (0..count)
@@ -404,6 +408,32 @@ fn extract(demo: Vec<u8>) -> (String, Value) {
     output_digest(&out)
 }
 
+/// The decoder whose exact samples the digests in this file record.
+fn is_reference_decoder() -> bool {
+    let reference = opus::version() == REFERENCE_LIBOPUS && cfg!(target_arch = "x86_64");
+    assert!(
+        reference || std::env::var_os("REQUIRE_REFERENCE_DECODER").is_none(),
+        "REQUIRE_REFERENCE_DECODER is set, but this is {} on {}",
+        opus::version(),
+        std::env::consts::ARCH
+    );
+    reference
+}
+
+/// Digest of the summary of [`synthetic_demo`] without the values
+/// that depend on decoded samples: audio hashes and the mix gain.
+const STRUCTURE: &str = "ca76434ab0fcb42867b9c328a4995802539b7e6bbe52526463a259238cb1de60";
+
+fn structure_digest(summary: &Value) -> String {
+    let mut summary = summary.clone();
+    for line in summary["transmissions"].as_array_mut().unwrap() {
+        line[6] = Value::Null;
+    }
+    summary["mix"][1] = Value::Null;
+    summary["mix"][3] = Value::Null;
+    hex(serde_json::to_vec(&summary).unwrap())
+}
+
 #[test]
 fn wav_output_matches_declared_output_revision() {
     assert_eq!(
@@ -444,16 +474,35 @@ fn wav_output_matches_declared_output_revision() {
     assert_eq!(summary["counts"]["ambiguous_sequence_transitions"], 1);
     assert_eq!(summary["counts"]["missing_sequence_frames"], 2);
     assert_eq!(lines[4][10], "missing_sequence_unknown_duration");
+    // Decoded samples can differ between libopus versions and CPUs, so only the
+    // reference decoder must match byte for byte. Everything else must match
+    // everywhere.
     assert_eq!(
-        digest,
-        golden,
-        "WAV output changed under output revision {revision} ({}).\n\
-         If the change is intended, append (\"{}\", \"{digest}\") to CHAIN and set \
-         WAV_OUTPUT_REVISION to that revision: anything keyed on it is then reprocessed.\n\
+        structure_digest(&summary),
+        STRUCTURE,
+        "WAV timeline or manifest changed under output revision {revision} ({}).\n\
+         If the change is intended, update STRUCTURE, then CHAIN as the module docs say.\n\
          Summary: {summary}",
         opus::version(),
-        next_revision(revision, &digest),
     );
+    if is_reference_decoder() {
+        assert_eq!(
+            digest,
+            golden,
+            "WAV output changed under output revision {revision} ({}).\n\
+             If the change is intended, append (\"{}\", \"{digest}\") to CHAIN and set \
+             WAV_OUTPUT_REVISION to that revision: anything keyed on it is then reprocessed.\n\
+             Summary: {summary}",
+            opus::version(),
+            next_revision(revision, &digest),
+        );
+    } else {
+        eprintln!(
+            "audio bytes not compared: {} on {} is not the reference decoder",
+            opus::version(),
+            std::env::consts::ARCH
+        );
+    }
 }
 
 #[test]
@@ -464,7 +513,7 @@ fn hybrid_and_celt_output_matches_on_the_reference_decoder() {
         .find(|(r, _)| *r == revision)
         .unwrap_or_else(|| panic!("HYBRID_CELT has no entry for output revision {revision}"))
         .1;
-    if opus::version() != REFERENCE_LIBOPUS || !cfg!(target_arch = "x86_64") {
+    if !is_reference_decoder() {
         eprintln!(
             "skipped: {} on {} is not the reference decoder",
             opus::version(),

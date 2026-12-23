@@ -63,7 +63,7 @@ speaker, start and end time in milliseconds, and how certain the speaker's ident
 
 ## Limits
 
-- Demos can be up to 512 MiB.
+- Demos can be up to 512 MiB (`tf2-sounds` has no limit).
 - A demo only has voice if it was recorded with it. Many SourceTV demos have no voice or no chat.
 - Voice timing comes from when packets arrived, so it can be slightly later than the moment
   someone spoke.
@@ -80,6 +80,9 @@ file, which can include your username.
 cargo test --locked
 cargo test --locked --features wav   # needs libopus
 ```
+
+Decoded WAV samples can differ slightly between libopus versions and processors. The tests compare the
+exact audio only on x86-64 with libopus 1.3.1, which CI uses.
 
 The tests build their own demos, apart from a few short sound messages from public demos
 (see [NOTICE](NOTICE)). The repository contains no player voices, names or chat.
