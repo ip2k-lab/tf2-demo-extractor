@@ -1,7 +1,7 @@
 //! Every family producer reads a demo that ends without Stop the same way:
 //! complete commands only, `truncated` finality and one shared
 //! `last_certain_tick`, which `tf2-order` cross-checks with the voice manifest.
-//! The source is synthetic (no corpus bytes or identities): a >96 KiB demo of
+//! The source is synthetic (no real demo bytes or identities): a >96 KiB demo of
 //! every fixed and length-prefixed command kind, cut where real truncated
 //! downloads end, at 32 KiB multiples, plus every end-of-input state in the
 //! table in `src/bin/shared/prefix.rs`.

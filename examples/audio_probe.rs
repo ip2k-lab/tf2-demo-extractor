@@ -1,4 +1,4 @@
-//! Aggregate-only probe of player-local audio data in one authorized demo.
+//! Aggregate-only probe of player-local audio data in one demo.
 use anyhow::Result;
 use bitbuffer::BitRead;
 use std::{

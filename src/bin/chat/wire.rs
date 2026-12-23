@@ -68,7 +68,7 @@ pub fn next_packet<'a>(
         );
     }
     // Match upstream: at most six residual bits are packet padding, not a
-    // usermessage. Some authentic corpus packets leave nonzero padding bits.
+    // usermessage. Some real packets leave nonzero padding bits.
     let packet = MessagePacket {
         tick,
         meta,

@@ -1,4 +1,4 @@
-//! End-to-end fixtures are generated here; no corpus text or identities.
+//! End-to-end fixtures are generated here; no real chat or identities.
 use bitbuffer::{BitWrite, BitWriteStream, LittleEndian};
 use sha2::{Digest, Sha256};
 use std::{fs, path::Path, process::Command};

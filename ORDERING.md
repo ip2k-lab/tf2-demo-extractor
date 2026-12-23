@@ -53,6 +53,12 @@ every ID it uses has exactly one witness. The witnesses prove where a row came
 from in the demo. They do not prove who a participant was, what an event means
 or what the audio contains, and a sidecar's own hash does not authenticate it.
 
+Chat that came from a server log instead of the demo is the exception. Its IDs
+are the SHA-256 of `<demo-sha256>:chat:hlstats_log:<source_ordinal>`. Those rows
+have no message in the demo, so each is placed after the last message at or
+before its estimated tick, with the basis `server_log_wall_clock_estimate`. No
+tool in this repository writes such a file.
+
 `--allow-truncated` admits a certain prefix only at true end of input, after at
 least one complete outer command: the input ends at a command boundary without
 Stop, or inside the final command's header or declared payload (any command

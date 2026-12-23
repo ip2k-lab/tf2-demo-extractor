@@ -1,4 +1,4 @@
-//! svc_Sounds sidecar checks. The CLI fixture is synthetic; the corpus test
+//! svc_Sounds sidecar checks. The CLI fixture is synthetic; the real-demo test
 //! is ignored by default and runs over the public tf-demo-parser and stvtf
 //! demos when `TF2_PUBLIC_DEMO_DIR` names a directory holding them (they are
 //! not committed: they contain recorded player names).
@@ -131,7 +131,7 @@ const PUBLIC: &[(&str, u64, u64)] = &[
     ), // tf-demo-parser/test_data/unicode-saytext.dem
 ];
 
-/// Ignored by default so a missing corpus shows as skipped, never as a pass:
+/// Ignored by default so missing demos show as skipped, never as a pass:
 /// `TF2_PUBLIC_DEMO_DIR=<dir> cargo test --test sounds -- --ignored`.
 #[test]
 #[ignore = "needs TF2_PUBLIC_DEMO_DIR (public demos are not committed)"]

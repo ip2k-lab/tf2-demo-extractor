@@ -1,4 +1,4 @@
-//! Read-only acceptance helper: source manifest facts without audio or identities.
+//! Read-only helper: source manifest facts without audio or identities.
 //! Keep both input and generated manifest outside Git.
 use anyhow::{Result, bail};
 use bitbuffer::BitRead;
