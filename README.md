@@ -81,6 +81,9 @@ cargo test --locked
 cargo test --locked --features wav   # needs libopus
 ```
 
+Decoded WAV samples can differ slightly between libopus versions and processors. The tests compare the
+exact audio only on x86-64 with libopus 1.3.1, which CI uses.
+
 The tests build their own demos, apart from a few short sound messages from public demos
 (see [NOTICE](NOTICE)). The repository contains no player voices, names or chat.
 

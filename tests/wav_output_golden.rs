@@ -404,6 +404,23 @@ fn extract(demo: Vec<u8>) -> (String, Value) {
     output_digest(&out)
 }
 
+/// The decoder whose exact samples the digests in this file record.
+fn is_reference_decoder() -> bool {
+    opus::version() == REFERENCE_LIBOPUS && cfg!(target_arch = "x86_64")
+}
+
+/// Digest of the summary of [`synthetic_demo`] without the hashes of audio files.
+const STRUCTURE: &str = "a441426290a450f8f41365013ee536fd75c8d69213488825328d210f486b6814";
+
+fn structure_digest(summary: &Value) -> String {
+    let mut summary = summary.clone();
+    for line in summary["transmissions"].as_array_mut().unwrap() {
+        line[6] = Value::Null;
+    }
+    summary["mix"][1] = Value::Null;
+    hex(serde_json::to_vec(&summary).unwrap())
+}
+
 #[test]
 fn wav_output_matches_declared_output_revision() {
     assert_eq!(
@@ -444,16 +461,34 @@ fn wav_output_matches_declared_output_revision() {
     assert_eq!(summary["counts"]["ambiguous_sequence_transitions"], 1);
     assert_eq!(summary["counts"]["missing_sequence_frames"], 2);
     assert_eq!(lines[4][10], "missing_sequence_unknown_duration");
+    // Decoded samples can differ between libopus versions and CPUs, so only the
+    // reference decoder must match byte for byte. Everything else must match
+    // everywhere.
     assert_eq!(
-        digest,
-        golden,
-        "WAV output changed under output revision {revision} ({}).\n\
-         If the change is intended, append (\"{}\", \"{digest}\") to CHAIN and set \
-         WAV_OUTPUT_REVISION to that revision: anything keyed on it is then reprocessed.\n\
+        structure_digest(&summary),
+        STRUCTURE,
+        "WAV timeline or manifest changed under output revision {revision} ({}).\n\
          Summary: {summary}",
         opus::version(),
-        next_revision(revision, &digest),
     );
+    if is_reference_decoder() {
+        assert_eq!(
+            digest,
+            golden,
+            "WAV output changed under output revision {revision} ({}).\n\
+             If the change is intended, append (\"{}\", \"{digest}\") to CHAIN and set \
+             WAV_OUTPUT_REVISION to that revision: anything keyed on it is then reprocessed.\n\
+             Summary: {summary}",
+            opus::version(),
+            next_revision(revision, &digest),
+        );
+    } else {
+        eprintln!(
+            "audio bytes not compared: {} on {} is not the reference decoder",
+            opus::version(),
+            std::env::consts::ARCH
+        );
+    }
 }
 
 #[test]
@@ -464,7 +499,7 @@ fn hybrid_and_celt_output_matches_on_the_reference_decoder() {
         .find(|(r, _)| *r == revision)
         .unwrap_or_else(|| panic!("HYBRID_CELT has no entry for output revision {revision}"))
         .1;
-    if opus::version() != REFERENCE_LIBOPUS || !cfg!(target_arch = "x86_64") {
+    if !is_reference_decoder() {
         eprintln!(
             "skipped: {} on {} is not the reference decoder",
             opus::version(),
