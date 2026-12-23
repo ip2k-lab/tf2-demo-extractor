@@ -1,0 +1,11 @@
+src/sounds.rs contains short svc_Sounds message payloads, used as test data,
+taken from demo files in the test data of these projects:
+
+- tf-demo-parser (https://codeberg.org/demostf/parser),
+  licensed under MIT or Apache-2.0
+- stvtf (https://github.com/Arie/stvtf), licensed under Apache-2.0
+
+Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
+
+Some flag names and constants follow Valve's Source SDK, because demo files
+use them.

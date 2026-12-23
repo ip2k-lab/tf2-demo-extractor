@@ -1,0 +1,11 @@
+*
+!Cargo.toml
+!Cargo.lock
+!src/
+!src/**
+
+!condition-policy.json
+!tests/
+!tests/**
+!tools/
+!tools/**

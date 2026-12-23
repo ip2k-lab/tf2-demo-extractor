@@ -1,0 +1,7 @@
+/target/
+/build-support/
+*.dem
+*.wav
+manifest.json
+*.log
+__pycache__/

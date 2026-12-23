@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tf2-demo-extractor:private-sounds:v1",
+  "description": "One record of a private newline-delimited svc_Sounds sidecar written by `tf2-sounds extract`: one header, one sound record per decoded sound in source order, then one summary. A file without a summary is not a completed extraction.",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["record", "format", "source", "origin_unit"],
+      "properties": {
+        "record": {"const": "header"},
+        "format": {"const": "tf2-private-sounds-v1"},
+        "origin_unit": {"const": 8, "description": "World units per transmitted origin step."},
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["sha256", "parser_revision", "map", "protocol"],
+          "properties": {
+            "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+            "parser_revision": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+            "map": {"type": "string"},
+            "protocol": {"type": "integer", "minimum": 15, "maximum": 24}
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["record", "source_ordinal", "demo_tick", "coordinate", "message_start_bit", "message_end_bit", "reliable", "message_sound_count", "message_sound_index", "entity_index", "sound_index", "sound_name", "is_sentence", "flags", "flag_names", "channel", "is_ambient", "sequence", "volume_raw", "soundlevel_db", "pitch", "special_dsp", "delay_raw", "delay_ms", "origin", "speaker_entity"],
+      "properties": {
+        "record": {"const": "sound"},
+        "source_ordinal": {"type": "integer", "minimum": 1},
+        "demo_tick": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+        "coordinate": {
+          "description": "ORDERING.md basis: one-based outer command and non-empty message indexes, and the outer command's bit interval.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["packet_index", "message_index", "packet_start_bit", "packet_end_bit"],
+          "properties": {
+            "packet_index": {"type": "integer", "minimum": 1},
+            "message_index": {"type": "integer", "minimum": 1},
+            "packet_start_bit": {"type": "integer", "minimum": 0},
+            "packet_end_bit": {"type": "integer", "minimum": 1}
+          }
+        },
+        "message_start_bit": {"type": "integer", "minimum": 0, "description": "Includes the six-bit message type."},
+        "message_end_bit": {"type": "integer", "minimum": 1},
+        "reliable": {"type": "boolean"},
+        "message_sound_count": {"type": "integer", "minimum": 1, "maximum": 255},
+        "message_sound_index": {"type": "integer", "minimum": 1, "maximum": 255},
+        "entity_index": {"type": "integer", "minimum": 0, "maximum": 2047},
+        "sound_index": {"type": "integer", "minimum": 0, "maximum": 16383, "description": "soundprecache index, or sentence index when is_sentence."},
+        "sound_name": {"type": ["string", "null"], "description": "soundprecache text when the message arrived; null for sentences and undefined indexes."},
+        "is_sentence": {"type": "boolean"},
+        "flags": {"type": "integer", "minimum": 0, "maximum": 2047},
+        "flag_names": {"type": "array", "items": {"enum": ["change_volume", "change_pitch", "stop", "spawning", "delay", "stop_looping", "speaker", "should_pause", "ignore_phonemes", "ignore_name", "do_not_overwrite_existing_on_channel"]}},
+        "channel": {"type": "integer", "minimum": 0, "maximum": 7},
+        "is_ambient": {"type": "boolean"},
+        "sequence": {"type": "integer", "minimum": 0},
+        "volume_raw": {"type": "integer", "minimum": 0, "maximum": 127, "description": "Volume in 1/127 steps."},
+        "soundlevel_db": {"type": "integer", "minimum": 0, "maximum": 511},
+        "pitch": {"type": "integer", "minimum": 0, "maximum": 255},
+        "special_dsp": {"type": "integer", "minimum": 0, "maximum": 255},
+        "delay_raw": {"type": "integer", "minimum": -4096, "maximum": 4095},
+        "delay_ms": {"type": "integer", "description": "Derived from delay_raw: negative wire values scale by 10, then 100 ms is subtracted."},
+        "origin": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "integer", "minimum": -16384, "maximum": 16376}},
+        "speaker_entity": {"type": "integer", "minimum": -2048, "maximum": 2047}
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["record", "complete", "last_certain_tick", "outer_commands", "sound_messages", "reliable_messages", "sounds", "unresolved_names", "soundprecache_entries", "downloadables"],
+      "properties": {
+        "record": {"const": "summary"},
+        "complete": {"type": "boolean"},
+        "last_certain_tick": {"type": ["integer", "null"], "minimum": 0, "maximum": 4294967295},
+        "outer_commands": {"type": "integer", "minimum": 0},
+        "sound_messages": {"type": "integer", "minimum": 0},
+        "reliable_messages": {"type": "integer", "minimum": 0},
+        "sounds": {"type": "integer", "minimum": 0},
+        "unresolved_names": {"type": "integer", "minimum": 0},
+        "soundprecache_entries": {"type": "integer", "minimum": 0},
+        "downloadables": {"type": "array", "items": {"type": "string"}, "description": "Final downloadables string table entries in table order."}
+      }
+    }
+  ]
+}

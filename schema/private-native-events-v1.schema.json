@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tf2-demo-extractor:private-native-events:v1",
+  "description": "One record of a private newline-delimited native-event stream. Cross-record order and finality are checked by validate_complete_events.py.",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["record", "format", "source", "wire_encoding"],
+      "properties": {
+        "record": {"const": "header"},
+        "format": {"const": "tf2-private-native-events-v1"},
+        "wire_encoding": {"const": "hex-lsb-first-with-bit-length"},
+        "source": {"type": "object", "required": ["sha256", "parser_revision", "map"], "properties": {"sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "parser_revision": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "map": {"type": "string"}}}
+      }
+    },
+    {
+      "type": "object",
+      "required": ["record", "descriptor", "native"],
+      "properties": {"record": {"const": "descriptor"}, "descriptor": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "native": {"type": "object", "required": ["id", "name", "fields"]}}
+    },
+    {
+      "type": "object",
+      "required": ["record", "source_ordinal", "demo_tick", "demo_time_ms", "time_basis", "native_id", "descriptor", "coordinate", "wire", "decoded"],
+      "properties": {
+        "record": {"const": "event"},
+        "source_ordinal": {"type": "integer", "minimum": 1},
+        "demo_tick": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+        "demo_time_ms": {"type": ["integer", "null"], "minimum": 0},
+        "time_basis": {"type": ["string", "null"]},
+        "native_id": {"type": "integer", "minimum": 0, "maximum": 511},
+        "descriptor": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
+        "coordinate": {"type": "object", "required": ["packet_index", "message_index", "packet_start_bit", "packet_end_bit"], "properties": {"packet_index": {"type": "integer", "minimum": 1}, "message_index": {"type": "integer", "minimum": 1}, "packet_start_bit": {"type": "integer", "minimum": 0}, "packet_end_bit": {"type": "integer", "minimum": 1}}},
+        "wire": {"type": "object", "required": ["bit_length", "hex"], "properties": {"bit_length": {"type": "integer", "minimum": 9, "maximum": 2047}, "hex": {"type": "string", "pattern": "^(?:[0-9a-f]{2})*$"}}},
+        "decoded": {"type": ["array", "null"]},
+        "derived": {"type": "object"},
+        "resolution": {"enum": ["descriptor_unavailable", "malformed_payload"]}
+      }
+    },
+    {
+      "type": "object",
+      "required": ["record", "demo_tick", "coordinate", "message_kind", "message_start_bit", "message_end_bit", "metadata"],
+      "properties": {"record": {"const": "source_message"}, "demo_tick": {"type": "integer", "minimum": 0}, "coordinate": {"type": "object"}, "message_kind": {"enum": ["UserMessage", "CreateStringTable", "UpdateStringTable", "PacketEntities"]}, "message_start_bit": {"type": "integer", "minimum": 0}, "message_end_bit": {"type": "integer", "minimum": 0}, "metadata": {"type": "object"}}
+    },
+    {
+      "type": "object",
+      "required": ["record", "command_kind", "packet_index", "demo_tick", "packet_start_bit", "packet_end_bit"],
+      "properties": {"record": {"const": "source_command"}, "command_kind": {"const": "StringTables"}, "packet_index": {"type": "integer", "minimum": 1}, "demo_tick": {"type": "integer", "minimum": 0}, "packet_start_bit": {"type": "integer", "minimum": 0}, "packet_end_bit": {"type": "integer", "minimum": 1}}
+    },
+    {
+      "type": "object",
+      "required": ["record", "complete", "last_certain_tick", "observed_events", "inventory"],
+      "properties": {"record": {"const": "summary"}, "complete": {"type": "boolean"}, "last_certain_tick": {"type": ["integer", "null"], "minimum": 0, "maximum": 4294967295}, "observed_events": {"type": "integer", "minimum": 0}, "inventory": {"type": "object", "required": ["outer_commands", "network_messages", "usermessage_types", "created_string_tables", "entity_updates"]}}
+    }
+  ]
+}

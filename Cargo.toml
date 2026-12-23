@@ -1,0 +1,32 @@
+[package]
+name = "tf2-extract"
+version = "0.4.0"
+edition = "2024"
+rust-version = "1.91"
+description = "Extract voice, chat, gameplay events and sounds from Team Fortress 2 demos"
+license = "MIT"
+repository = "https://github.com/ip2k-lab/tf2-demo-extractor"
+readme = "README.md"
+keywords = ["tf2", "demo", "source-engine", "voice", "sourcetv"]
+publish = false
+
+[dependencies]
+tf-demo-parser = "=0.7.2"
+# PCM decoding links the system libopus; only the `wav` feature needs it.
+opus = { version = "=0.3.1", optional = true }
+bitbuffer = "0.11.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+hound = { version = "3.5", optional = true }
+clap = { version = "4.5", features = ["derive"] }
+walkdir = "2"
+anyhow = "1"
+
+[features]
+default = []
+# Decode Opus to 16-bit PCM WAV and write the compact mix (`--audio wav`).
+wav = ["dep:opus", "dep:hound"]
+
+[dev-dependencies]
+tempfile = "3"
