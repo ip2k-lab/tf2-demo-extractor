@@ -15,6 +15,13 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install 1.91 --profile minimal --component rustfmt && rustup default 1.91
       - run: cargo fmt --check
+      # The default build (Ogg/Opus output) must not need libopus or its wrapper crates.
+      - name: Default build without libopus
+        run: |
+          tree=$(cargo tree --locked -e normal)
+          if grep -E '(steam-audio-codec|audiopus_sys|opus) v' <<<"$tree"; then
+            echo 'the default build depends on libopus' >&2; exit 1
+          fi
       - run: python3 -m unittest discover -s tests -p 'test_*.py'
       - run: cargo test --locked
   wav:
