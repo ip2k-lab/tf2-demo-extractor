@@ -11,7 +11,7 @@ COPY tools ./tools
 # Build the wav feature (libopus); default output stays Ogg/Opus.
 RUN cargo test --locked --features wav && cargo build --release --locked --features wav && strip target/release/tf2-extract target/release/tf2-order target/release/tf2-order-batch
 # Keep the runtime minimal and use the same libopus build as the linker.
-FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 COPY --from=build /build/target/release/tf2-extract /usr/local/bin/tf2-extract
 COPY --from=build /build/target/release/tf2-order /usr/local/bin/tf2-order
 COPY --from=build /build/target/release/tf2-order-batch /usr/local/bin/tf2-order-batch
