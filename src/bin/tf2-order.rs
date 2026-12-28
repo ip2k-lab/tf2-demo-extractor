@@ -72,6 +72,8 @@ struct Scan {
     packet_start_bit: u64,
     packet_end_bit: u64,
     all: Vec<Coordinate>,
+    /// How many of `all` came from the signon packets that open the demo.
+    signon: usize,
     game: Vec<Coordinate>,
     chat: Vec<Coordinate>,
     voice: BTreeSet<(u64, u32)>,
@@ -136,6 +138,36 @@ fn lookup(rows: &[Coordinate], n: u64) -> Result<Coordinate> {
     let i = usize::try_from(n.checked_sub(1).context("zero source ordinal")?)?;
     rows.get(i).copied().context("unmatched source ordinal")
 }
+/// The demo clock, for rows that have a tick but no message of their own.
+///
+/// Signon packets are left out: they hold the server state at the start of the
+/// recording and carry the tick of the server's own clock, which can be any
+/// value. The recording's ticks start again near zero with the first packet
+/// after them. For every recorded message this keeps the lowest tick from there
+/// to the end of the demo, so a message with a wild high tick, or a clock that
+/// starts again, holds nothing back.
+struct Clock {
+    signon: usize,
+    lowest_ahead: Vec<u32>,
+}
+impl Clock {
+    fn new(all: &[Coordinate], signon: usize) -> Self {
+        let mut lowest_ahead: Vec<u32> = all[signon..].iter().map(|c| c.demo_tick).collect();
+        for i in (1..lowest_ahead.len()).rev() {
+            lowest_ahead[i - 1] = lowest_ahead[i - 1].min(lowest_ahead[i]);
+        }
+        Self {
+            signon,
+            lowest_ahead,
+        }
+    }
+    /// Index in `all` of the last recorded message at or before `tick`. Before
+    /// the first one, it is the last signon message, or else the first message.
+    fn last_at(&self, tick: u32) -> usize {
+        let recorded = self.lowest_ahead.partition_point(|low| *low <= tick);
+        (self.signon + recorded).saturating_sub(1)
+    }
+}
 fn array<'a>(v: &'a Value, key: &str) -> Result<&'a Vec<Value>> {
     v.get(key)
         .and_then(Value::as_array)
@@ -189,6 +221,10 @@ struct Entry {
     basis: &'static str,
     source_event_order: u64,
     tie_ordinal: u64,
+    /// Zero for a row that has its own message. Otherwise the row's position in
+    /// its log: such rows follow the message they are placed at, in log order.
+    #[serde(skip)]
+    log_sequence: u64,
 }
 fn add(
     out: &mut Vec<Entry>,
@@ -206,6 +242,7 @@ fn add(
         basis,
         source_event_order: 0,
         tie_ordinal: 0,
+        log_sequence: 0,
     });
 }
 fn finalize(entries: &mut Vec<Entry>) -> Result<()> {
@@ -214,6 +251,7 @@ fn finalize(entries: &mut Vec<Entry>) -> Result<()> {
         (
             a.coordinate.packet_index,
             a.coordinate.message_index,
+            a.log_sequence,
             a.frame_index.unwrap_or(0),
             a.family,
             &a.id,
@@ -221,6 +259,7 @@ fn finalize(entries: &mut Vec<Entry>) -> Result<()> {
             .cmp(&(
                 b.coordinate.packet_index,
                 b.coordinate.message_index,
+                b.log_sequence,
                 b.frame_index.unwrap_or(0),
                 b.family,
                 &b.id,
@@ -274,6 +313,7 @@ fn main() -> Result<()> {
     handler.handle_header(&header);
     let mut last_tick = None;
     let mut truncated = false;
+    let mut in_signon = true;
     loop {
         if args.allow_truncated && prefix::ends_before_frame(&stream)? {
             ensure!(
@@ -292,6 +332,7 @@ fn main() -> Result<()> {
         scan.message = 0;
         scan.packet_start_bit = packet_start_bit;
         scan.packet_end_bit = packet_end_bit;
+        in_signon &= !matches!(packet, Packet::Message(_));
         match packet {
             Packet::Message(packet) | Packet::Signon(packet) => {
                 for message in packet.messages {
@@ -302,6 +343,9 @@ fn main() -> Result<()> {
                         meta: packet.meta.clone(),
                         messages: vec![message],
                     }))?;
+                }
+                if in_signon {
+                    scan.signon = scan.all.len();
                 }
             }
             packet => handler.handle_packet(packet)?,
@@ -443,7 +487,8 @@ fn main() -> Result<()> {
             let items = array(&v, key)?;
             // A chat sidecar from a server-log source (`hlstats_log`) names its
             // kind in every chat ID. Its rows have no wire message: each is
-            // placed after the last message at or before its estimated tick.
+            // placed after the last recorded message at or before its estimated
+            // tick, and rows placed at one message keep the order of the log.
             let logged = |row: &Value| -> Result<bool> {
                 let ordinal = number(row, "source_ordinal")?;
                 Ok(family == "chat"
@@ -456,14 +501,7 @@ fn main() -> Result<()> {
                 .collect::<Result<BTreeSet<bool>>>()?;
             ensure!(kinds.len() <= 1, "mixed chat source kinds");
             if kinds.contains(&true) {
-                let reach: Vec<u32> = scan
-                    .all
-                    .iter()
-                    .scan(0u32, |high, c| {
-                        *high = (*high).max(c.demo_tick);
-                        Some(*high)
-                    })
-                    .collect();
+                let clock = Clock::new(&scan.all, scan.signon);
                 let mut previous = 0;
                 for row in items {
                     let ordinal = number(row, "source_ordinal")?;
@@ -474,10 +512,9 @@ fn main() -> Result<()> {
                         last_tick.is_none_or(|last| tick <= last),
                         "logged chat beyond the recorded demo"
                     );
-                    let at = reach.partition_point(|high| *high <= tick);
                     let c = *scan
                         .all
-                        .get(at.saturating_sub(1))
+                        .get(clock.last_at(tick))
                         .context("logged chat in an empty demo")?;
                     add(
                         &mut entries,
@@ -487,6 +524,7 @@ fn main() -> Result<()> {
                         None,
                         "server_log_wall_clock_estimate",
                     );
+                    entries.last_mut().expect("the row just added").log_sequence = ordinal;
                 }
             }
             for row in items.iter().filter(|_| !kinds.contains(&true)) {
@@ -713,6 +751,67 @@ mod tests {
             e.iter().map(|x| x.tie_ordinal).collect::<Vec<_>>(),
             [1, 1, 2, 1]
         );
+    }
+    fn ticks(ticks: &[u32]) -> Vec<Coordinate> {
+        (1..)
+            .zip(ticks)
+            .map(|(packet, tick)| Coordinate {
+                packet_index: packet,
+                message_index: 1,
+                demo_tick: *tick,
+                packet_start_bit: packet * 100,
+                packet_end_bit: packet * 100 + 80,
+            })
+            .collect()
+    }
+    #[test]
+    fn clock_ignores_signon_ticks_of_any_value() {
+        for signon in [0, 2, 25, 82_086, 1 << 31, u32::MAX] {
+            let all = ticks(&[signon, signon, signon, 5, 10, 15, 20]);
+            let clock = Clock::new(&all, 3);
+            let at: Vec<_> = [3, 5, 9, 10, 19, 20, 400].map(|t| clock.last_at(t)).into();
+            assert_eq!(at, [2, 3, 3, 4, 5, 6, 6], "signon tick {signon}");
+        }
+    }
+    #[test]
+    fn clock_passes_over_a_wild_early_tick_after_signon() {
+        let clock = Clock::new(&ticks(&[9, 5, 90_000, 10, 15, 20]), 1);
+        assert_eq!(
+            [5, 9, 10, 14, 20].map(|t| clock.last_at(t)),
+            [1, 1, 3, 3, 5]
+        );
+    }
+    #[test]
+    fn clock_that_starts_again_is_the_one_the_demo_ends_on() {
+        let clock = Clock::new(&ticks(&[500, 10, 20, 30, 2, 12, 22, 32]), 1);
+        assert_eq!(
+            [2, 11, 12, 25, 32].map(|t| clock.last_at(t)),
+            [4, 4, 5, 6, 7]
+        );
+    }
+    #[test]
+    fn clock_without_signon_or_messages_stays_in_bounds() {
+        assert_eq!(Clock::new(&ticks(&[5, 10]), 0).last_at(1), 0);
+        assert_eq!(Clock::new(&[], 0).last_at(1), 0);
+        assert_eq!(Clock::new(&ticks(&[7, 7]), 2).last_at(1), 1);
+    }
+    #[test]
+    fn logged_rows_follow_their_message_in_log_order_and_move_nothing_else() {
+        let c = ticks(&[5])[0];
+        let mut e = Vec::new();
+        for (id, sequence) in [("a", 3), ("b", 1), ("c", 2)] {
+            add(&mut e, "chat", id, c, None, "log");
+            e.last_mut().unwrap().log_sequence = sequence;
+        }
+        add(&mut e, "voice", "v", c, Some(4), "arrival");
+        add(&mut e, "native", "n", c, None, "event");
+        add(&mut e, "chat", "wire", c, None, "chat");
+        finalize(&mut e).unwrap();
+        assert_eq!(
+            e.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(),
+            ["wire", "n", "v", "b", "c", "a"]
+        );
+        assert!(!serde_json::to_string(&e).unwrap().contains("log_sequence"));
     }
     #[test]
     fn duplicate_family_id_rejected_even_at_distinct_positions() {

@@ -55,9 +55,21 @@ or what the audio contains, and a sidecar's own hash does not authenticate it.
 
 Chat that came from a server log instead of the demo is the exception. Its IDs
 are the SHA-256 of `<demo-sha256>:chat:hlstats_log:<source_ordinal>`. Those rows
-have no message in the demo, so each is placed after the last message at or
-before its estimated tick, with the basis `server_log_wall_clock_estimate`. No
-tool in this repository writes such a file.
+have no message in the demo, so each is placed by its estimated tick, with the
+basis `server_log_wall_clock_estimate`. No tool in this repository writes such a
+file. The rules are:
+
+- Signon packets do not count. They hold the server state at the start of the
+  recording, and their tick is the server's own, often higher than any tick in
+  the demo. The recording's ticks start again near zero after them.
+- A row goes after the last recorded message at or before its tick, and after
+  every other row of that message. A message with a wild high tick is passed
+  over.
+- A row earlier than every recorded message goes after the last signon message.
+- If the ticks start again during the recording, the last run of ticks counts:
+  the one the demo ends on.
+- Rows placed at one message keep the order of the log (`source_ordinal`), not
+  the order of their IDs.
 
 `--allow-truncated` admits a certain prefix only at true end of input, after at
 least one complete outer command: the input ends at a command boundary without
