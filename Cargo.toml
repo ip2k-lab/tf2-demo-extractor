@@ -13,7 +13,7 @@ publish = false
 [dependencies]
 tf-demo-parser = "=0.7.2"
 # PCM decoding links the system libopus; only the `wav` feature needs it.
-opus = { version = "=0.3.1", optional = true }
+opus = { version = "=0.4.0", optional = true }
 bitbuffer = "0.11.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
